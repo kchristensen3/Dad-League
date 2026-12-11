@@ -46,6 +46,19 @@ export const authSessions = pgTable(
   (t) => [index("auth_sessions_user_idx").on(t.userId)],
 );
 
+/**
+ * One-time codes that carry a sign-in finished in the system browser back into the iPhone app.
+ * Only the code's hash is stored; `challenge` is the SHA-256 of a secret that only the app holds.
+ */
+export const nativeSignIns = pgTable("native_sign_ins", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  challenge: text("challenge").notNull(),
+  returnTo: text("return_to").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
 export const leagues = pgTable("leagues", {
   id: id(),
   name: text("name").notNull(),

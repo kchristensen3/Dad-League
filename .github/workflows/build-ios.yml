@@ -1,147 +1,130 @@
 name: Build iOS (TestFlight)
 
-# Builds Dad League for iOS on a GitHub-hosted Mac — no local Xcode needed.
-# - Every push to main + manual runs.
-# - If signing secrets are set, archives, signs, and uploads to TestFlight.
-# - If they aren't set yet, does an unsigned build as a smoke test.
+# Builds the Dad League iPhone app (v2/ios, a Capacitor shell around the live site) on a GitHub-hosted Mac,
+# so no local Mac or Xcode is needed.
+# - Any push that touches the iOS project runs an unsigned build, to prove it still compiles.
+# - On main, or when run by hand (Actions > Build iOS (TestFlight) > Run workflow), and once the secrets below
+#   exist, it signs the app and uploads it to TestFlight.
+# Web changes don't need a new build: the app loads the live site, so a Railway deploy reaches it directly.
 #
-# Required GitHub secrets (repo Settings > Secrets and variables > Actions):
-#   GOOGLE_SERVICE_INFO_PLIST   Base64 of GoogleService-Info.plist from the Firebase
-#                               console (register an iOS app, bundle ID com.dadleague.app).
-#                               Needed for native Google Sign-In at runtime.
-#   APPLE_TEAM_ID               Apple Developer Team ID (e.g. ABCDE12345).
-#   APPLE_CERT_P12              Base64 of the .p12 distribution certificate.
-#   APPLE_CERT_PASSWORD         Password for the .p12.
-#   APPLE_PROVISIONING_PROFILE  Base64 of the .mobileprovision App Store profile.
-#   APPLE_PROVISIONING_PROFILE_NAME  Profile name, e.g. "Dad League App Store".
-#   APPSTORE_API_KEY_ID         App Store Connect API key ID.
-#   APPSTORE_API_ISSUER_ID      App Store Connect issuer ID.
-#   APPSTORE_API_KEY_P8         Base64 of the AuthKey_<KEY_ID>.p8 file.
-#
-# NOTE: the ios/ native project is managed in this repo (Capacitor model).
-# Do NOT let AI Studio regenerate ios/ or android/ on export — if it does,
-# restore ios/ from git; the web code is the only thing AI Studio should touch.
+# Secrets (repo Settings > Secrets and variables > Actions). Signing is automatic: Xcode makes the certificate
+# and profile itself through the App Store Connect API key, so there is no .p12 or .mobileprovision to export.
+#   APPLE_TEAM_ID            Team ID from developer.apple.com > Account > Membership details (e.g. ABCDE12345).
+#   APPSTORE_API_KEY_ID      Key ID of an App Store Connect API key with the Admin role
+#                            (App Store Connect > Users and Access > Integrations > App Store Connect API).
+#   APPSTORE_API_ISSUER_ID   Issuer ID shown above that keys list.
+#   APPSTORE_API_KEY_P8      The whole text of the AuthKey_<KEY_ID>.p8 file, pasted as is.
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    paths:
+      - "v2/ios/**"
+      - "v2/native/**"
+      - "v2/capacitor.config.json"
+      - "v2/package.json"
+      - ".github/workflows/build-ios.yml"
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: v2
     env:
-      HAS_SIGNING: ${{ secrets.APPLE_CERT_P12 != '' && secrets.APPLE_PROVISIONING_PROFILE != '' && secrets.APPLE_TEAM_ID != '' }}
-      HAS_UPLOAD: ${{ secrets.APPSTORE_API_KEY_ID != '' && secrets.APPSTORE_API_ISSUER_ID != '' && secrets.APPSTORE_API_KEY_P8 != '' }}
-      HAS_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST != '' }}
+      HAS_SIGNING: ${{ secrets.APPLE_TEAM_ID != '' && secrets.APPSTORE_API_KEY_ID != '' && secrets.APPSTORE_API_ISSUER_ID != '' && secrets.APPSTORE_API_KEY_P8 != '' }}
+      SHOULD_SHIP: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+
+      # App Store Connect only accepts builds made with a current Xcode, so use the newest one on the runner.
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build web app
-        run: npm run build
-
-      - name: Write GoogleService-Info.plist
-        if: env.HAS_PLIST == 'true'
-        run: |
-          echo "${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}" | base64 -d > ios/App/App/GoogleService-Info.plist
-          echo "Wrote GoogleService-Info.plist"
-
       - name: Sync Capacitor iOS project
         run: npx cap sync ios
 
-      - name: Add Google Sign-In URL scheme
-        if: env.HAS_PLIST == 'true'
+      # ---- Unsigned smoke test: every push, and until the signing secrets exist ----
+      - name: Build (unsigned)
+        if: env.HAS_SIGNING != 'true' || env.SHOULD_SHIP != 'true'
         run: |
-          REVERSED_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/App/App/GoogleService-Info.plist)
-          INFO_PLIST="ios/App/App/Info.plist"
-          if /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$INFO_PLIST" 2>/dev/null | grep -q "$REVERSED_ID"; then
-            echo "URL scheme already present"
-          else
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$INFO_PLIST" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$INFO_PLIST"
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$INFO_PLIST"
-            /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED_ID" "$INFO_PLIST"
-            echo "Added URL scheme $REVERSED_ID"
-          fi
-
-      # ---- Unsigned smoke test (runs until signing secrets exist) ----
-      - name: Build (unsigned smoke test)
-        if: env.HAS_SIGNING != 'true'
-        run: |
-          cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -40
 
       # ---- Signed archive + TestFlight upload ----
-      - name: Import signing certificate
-        if: env.HAS_SIGNING == 'true'
+      - name: Write App Store Connect API key
+        if: env.HAS_SIGNING == 'true' && env.SHOULD_SHIP == 'true'
+        env:
+          KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
         run: |
-          echo "${{ secrets.APPLE_CERT_P12 }}" | base64 -d > /tmp/cert.p12
-          security create-keychain -p actions build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p actions build.keychain
-          security import /tmp/cert.p12 -k build.keychain -P "${{ secrets.APPLE_CERT_PASSWORD }}" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k actions build.keychain
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          echo "${{ secrets.APPLE_PROVISIONING_PROFILE }}" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
 
       - name: Archive (signed)
-        if: env.HAS_SIGNING == 'true'
+        if: env.HAS_SIGNING == 'true' && env.SHOULD_SHIP == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
         run: |
-          cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath $RUNNER_TEMP/App.xcarchive archive \
-            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
-            CODE_SIGN_STYLE=Manual \
-            PROVISIONING_PROFILE_SPECIFIER="${{ secrets.APPLE_PROVISIONING_PROFILE_NAME }}"
+            -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -40
 
-      - name: Export IPA
-        if: env.HAS_SIGNING == 'true'
+      - name: Upload to TestFlight
+        if: env.HAS_SIGNING == 'true' && env.SHOULD_SHIP == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
         run: |
-          cat > /tmp/ExportOptions.plist <<EOF
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>com.dadleague.app</key><string>${{ secrets.APPLE_PROVISIONING_PROFILE_NAME }}</string>
-            </dict>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
           </plist>
           EOF
-          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive \
-            -exportPath $RUNNER_TEMP/export -exportOptionsPlist /tmp/ExportOptions.plist
-          ls -la $RUNNER_TEMP/export/
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+          echo "Uploaded build ${{ github.run_number }}. It shows in App Store Connect > TestFlight once Apple finishes processing it."
 
-      - name: Upload to TestFlight
-        if: env.HAS_SIGNING == 'true' && env.HAS_UPLOAD == 'true'
-        run: |
-          mkdir -p ~/.appstoreconnect/private_keys
-          echo "${{ secrets.APPSTORE_API_KEY_P8 }}" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APPSTORE_API_KEY_ID }}.p8
-          IPA=$(ls $RUNNER_TEMP/export/*.ipa | head -1)
-          xcrun altool --upload-app --type ios --file "$IPA" \
-            --apiKey "${{ secrets.APPSTORE_API_KEY_ID }}" \
-            --apiIssuer "${{ secrets.APPSTORE_API_ISSUER_ID }}"
-
-      - name: Upload IPA artifact
-        if: env.HAS_SIGNING == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: DadLeague-ipa
-          path: ${{ runner.temp }}/export/*.ipa
-          if-no-files-found: warn
+      - name: Remove API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

@@ -1,6 +1,7 @@
 import { Apple, Google, OAuth2RequestError, decodeIdToken, generateCodeVerifier, generateState } from "arctic";
-import { eq } from "drizzle-orm";
-import { Hono } from "hono";
+import { createHash, randomBytes } from "node:crypto";
+import { eq, lt } from "drizzle-orm";
+import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -119,6 +120,65 @@ export function appleDisplayName(userField: string | undefined, email: string): 
 
 const cookieOpts = { httpOnly: true, secure: env.isProd, sameSite: "Lax" as const, path: "/", maxAge: 600 };
 
+/*
+ * Signing in from the iPhone app.
+ * Google refuses sign-ins inside an app's embedded web view, so the app opens /auth/<provider> in the system
+ * browser instead, passing `nativeChallenge` (the SHA-256 of a random verifier only the app knows). That browser
+ * has its own cookies, so a session made there would never reach the app. Instead, once the provider approves,
+ * we store a one-time code and bounce to the app's URL scheme; the app then calls POST /auth/native/redeem from
+ * its own web view with the code and the verifier, and gets a normal session cookie there.
+ * Another app that registers the same URL scheme could catch the code, but without the verifier it's useless.
+ */
+
+/** The URL scheme the iPhone app registers (v2/ios/App/App/Info.plist, CFBundleURLTypes). */
+export const NATIVE_SCHEME = "com.dadleague.app";
+const NATIVE_COOKIE = "dl_native";
+const NATIVE_CODE_TTL_MS = 3 * 60_000;
+const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/; // base64url SHA-256, no padding
+
+const sha256Hex = (value: string) => createHash("sha256").update(value).digest("hex");
+export const nativeChallengeFor = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
+
+/** Remembers (in the sign-in browser) that this sign-in was started by the iPhone app. */
+function rememberNative(c: Context, opts: Parameters<typeof setCookie>[3]) {
+  const challenge = c.req.query("nativeChallenge");
+  if (challenge && CHALLENGE_RE.test(challenge)) setCookie(c, NATIVE_COOKIE, challenge, opts);
+}
+
+/** Stores a one-time code for the app and returns it. Exported for tests. */
+export async function createNativeSignIn(userId: string, challenge: string, returnTo: string) {
+  const code = randomBytes(32).toString("base64url");
+  await db.insert(schema.nativeSignIns).values({
+    codeHash: sha256Hex(code),
+    userId,
+    challenge,
+    returnTo: safeReturnTo(returnTo),
+    expiresAt: new Date(Date.now() + NATIVE_CODE_TTL_MS),
+  });
+  return code;
+}
+
+const nativeUrl = (params: Record<string, string>) => `${NATIVE_SCHEME}://signed-in?${new URLSearchParams(params)}`;
+
+/** Ends a successful provider sign-in: a session in the browser, or a one-time code for the iPhone app. */
+async function finishSignIn(c: Context, userId: string, returnTo: string, nativeChallenge: string | undefined, status: 302 | 303) {
+  if (nativeChallenge && CHALLENGE_RE.test(nativeChallenge)) {
+    const code = await createNativeSignIn(userId, nativeChallenge, returnTo);
+    return c.redirect(nativeUrl({ code }), status);
+  }
+  await createSession(c, userId);
+  return c.redirect(returnTo, status);
+}
+
+/** Sends a failed or cancelled sign-in to the login page, back inside the app when it started there. */
+function leave(c: Context, loginPath: string, nativeChallenge: string | undefined, status: 302 | 303) {
+  return c.redirect(nativeChallenge ? nativeUrl({ next: loginPath }) : loginPath, status);
+}
+
+export async function pruneExpiredNativeSignIns() {
+  await db.delete(schema.nativeSignIns).where(lt(schema.nativeSignIns.expiresAt, new Date()));
+}
+
 export const authRoutes = new Hono()
   .get("/config", (c) =>
     c.json({ google: env.googleEnabled, apple: env.appleEnabled, devLogin: env.DEV_LOGIN, maps: env.mapsEnabled }),
@@ -131,6 +191,7 @@ export const authRoutes = new Hono()
     setCookie(c, "dl_oauth_state", state, cookieOpts);
     setCookie(c, "dl_oauth_verifier", verifier, cookieOpts);
     setCookie(c, "dl_return_to", safeReturnTo(c.req.query("returnTo")), cookieOpts);
+    rememberNative(c, cookieOpts);
     const url = google.createAuthorizationURL(state, verifier, ["openid", "profile", "email"]);
     url.searchParams.set("prompt", "select_account");
     return c.redirect(url.toString());
@@ -142,9 +203,10 @@ export const authRoutes = new Hono()
     const expectedState = getCookie(c, "dl_oauth_state");
     const verifier = getCookie(c, "dl_oauth_verifier");
     const returnTo = safeReturnTo(getCookie(c, "dl_return_to"));
-    for (const name of ["dl_oauth_state", "dl_oauth_verifier", "dl_return_to"]) deleteCookie(c, name, { path: "/" });
+    const native = getCookie(c, NATIVE_COOKIE);
+    for (const name of ["dl_oauth_state", "dl_oauth_verifier", "dl_return_to", NATIVE_COOKIE]) deleteCookie(c, name, { path: "/" });
     if (!code || !state || !verifier || state !== expectedState) {
-      return c.redirect("/login?error=state");
+      return leave(c, "/login?error=state", native, 302);
     }
     try {
       const tokens = await google.validateAuthorizationCode(code, verifier);
@@ -155,7 +217,7 @@ export const authRoutes = new Hono()
         name?: string;
         picture?: string;
       };
-      if (!claims.email || !claims.email_verified) return c.redirect("/login?error=email");
+      if (!claims.email || !claims.email_verified) return leave(c, "/login?error=email", native, 302);
       const user = await signInWithProvider({
         provider: "google",
         sub: claims.sub,
@@ -163,10 +225,9 @@ export const authRoutes = new Hono()
         name: claims.name ?? claims.email.split("@")[0]!,
         avatarUrl: claims.picture ?? null,
       });
-      await createSession(c, user.id);
-      return c.redirect(returnTo);
+      return await finishSignIn(c, user.id, returnTo, native, 302);
     } catch (err) {
-      return c.redirect(signInFailure("google", err));
+      return leave(c, signInFailure("google", err), native, 302);
     }
   })
 
@@ -177,6 +238,7 @@ export const authRoutes = new Hono()
     const opts = { ...cookieOpts, sameSite: "None" as const, secure: true };
     setCookie(c, "dl_apple_state", state, opts);
     setCookie(c, "dl_return_to", safeReturnTo(c.req.query("returnTo")), opts);
+    rememberNative(c, opts);
     const url = apple.createAuthorizationURL(state, ["name", "email"]);
     url.searchParams.set("response_mode", "form_post"); // required by Apple when asking for name/email
     return c.redirect(url.toString());
@@ -190,25 +252,45 @@ export const authRoutes = new Hono()
     const state = typeof form.state === "string" ? form.state : undefined;
     const expectedState = getCookie(c, "dl_apple_state");
     const returnTo = safeReturnTo(getCookie(c, "dl_return_to"));
-    for (const name of ["dl_apple_state", "dl_return_to"]) deleteCookie(c, name, { path: "/", secure: true, sameSite: "None" });
-    if (typeof form.error === "string") return c.redirect(form.error === "user_cancelled_authorize" ? "/login" : "/login?error=apple", 303);
-    if (!code || !state || state !== expectedState) return c.redirect("/login?error=state", 303);
+    const native = getCookie(c, NATIVE_COOKIE);
+    for (const name of ["dl_apple_state", "dl_return_to", NATIVE_COOKIE]) deleteCookie(c, name, { path: "/", secure: true, sameSite: "None" });
+    if (typeof form.error === "string") {
+      return leave(c, form.error === "user_cancelled_authorize" ? "/login" : "/login?error=apple", native, 303);
+    }
+    if (!code || !state || state !== expectedState) return leave(c, "/login?error=state", native, 303);
     try {
       const tokens = await apple.validateAuthorizationCode(code);
       const claims = decodeIdToken(tokens.idToken()) as { sub: string; email?: string; email_verified?: boolean | string };
       const verified = claims.email_verified === true || claims.email_verified === "true";
-      if (!claims.email || !verified) return c.redirect("/login?error=email", 303);
+      if (!claims.email || !verified) return leave(c, "/login?error=email", native, 303);
       const user = await signInWithProvider({
         provider: "apple",
         sub: claims.sub,
         email: claims.email,
         name: appleDisplayName(typeof form.user === "string" ? form.user : undefined, claims.email),
       });
-      await createSession(c, user.id);
-      return c.redirect(returnTo, 303);
+      return await finishSignIn(c, user.id, returnTo, native, 303);
     } catch (err) {
-      return c.redirect(signInFailure("apple", err), 303);
+      return leave(c, signInFailure("apple", err), native, 303);
     }
+  })
+
+  /** The iPhone app trades a one-time code (plus the verifier only it holds) for a session in its own web view. */
+  .post("/native/redeem", async (c) => {
+    const body = await parseBody(
+      c,
+      z.object({ code: z.string().min(20).max(200), verifier: z.string().min(43).max(128) }),
+    );
+    // Delete first, so a code works once even if the verifier is wrong.
+    const [row] = await db
+      .delete(schema.nativeSignIns)
+      .where(eq(schema.nativeSignIns.codeHash, sha256Hex(body.code)))
+      .returning();
+    if (!row || row.expiresAt.getTime() < Date.now() || nativeChallengeFor(body.verifier) !== row.challenge) {
+      throw new HTTPException(400, { message: "That sign-in expired. Please try again." });
+    }
+    await createSession(c, row.userId);
+    return c.json({ returnTo: safeReturnTo(row.returnTo) });
   })
 
   .post("/dev", async (c) => {

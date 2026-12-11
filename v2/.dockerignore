@@ -5,3 +5,6 @@ dist
 !.env.example
 *.log
 .claude
+ios
+native
+capacitor.config.json

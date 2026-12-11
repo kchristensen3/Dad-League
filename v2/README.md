@@ -1,7 +1,8 @@
 # Dad League v2
 
 A rebuild of Dad League as a conventional web app: one Node service and one Postgres database
-on Railway, installable on phones as a PWA. No Firebase, no Capacitor wrapper, no client-side database rules.
+on Railway, installable on phones as a PWA or as an iPhone app (a thin Capacitor shell around the same site, in `ios/`).
+No Firebase, no client-side database rules.
 
 **What's in it:** standing meetups ("first Thursday of the month") with rotating hosts and day-before reminders ·
 the Commissioner, a weekly Claude-written note in chat that nudges RSVPs and pitches a one-tap plan when the calendar
@@ -32,7 +33,7 @@ Hono on Node 22  ── Drizzle ──►  Postgres
 | Realtime | Firestore listeners | SSE + Postgres LISTEN/NOTIFY |
 | AI | Gemini helper that no screen used; Vite bakes its key into the client bundle | Claude on the Ideas tab, server-only, schema-validated output |
 | Notifications | Local `Notification` while the tab is open | Web Push (works when the app is closed, incl. iOS home-screen apps) |
-| Mobile | Capacitor iOS shell | PWA (install from Safari/Chrome) |
+| Mobile | Capacitor iOS shell | PWA, plus an iPhone app that loads the live site (TestFlight) |
 | Tests | none | API integration tests against real Postgres plus Playwright browser tests, both in CI |
 
 ## Run locally
@@ -121,3 +122,21 @@ CI plus a Railway PR environment let you try it on your phone → merge → Rail
 - **Photo uploads on board posts.** Event albums have photos; board posts still take links only.
 - **The native iOS app.** The PWA covers it, including push on iOS 16.4+ once it's added to the Home Screen.
   If App Store presence matters, Capacitor can wrap this build later.
+
+## iPhone app (TestFlight)
+
+`ios/` is a Capacitor project that opens the live site (`server.url` in `capacitor.config.json`) in a native shell,
+so every Railway deploy reaches the app without an App Store update. Rebuild the app only when `ios/`, `native/`,
+`capacitor.config.json` or the Capacitor plugins change.
+
+- **Building:** `.github/workflows/build-ios.yml` builds on a GitHub-hosted Mac. Pushes that touch the iOS files run an
+  unsigned build. On `main`, or when started from the Actions tab, it signs and uploads to TestFlight once the four
+  secrets listed at the top of that file are set. No Mac is needed.
+- **Sign-in:** Google blocks sign-in inside app web views, so the app runs `/auth/google` (and `/auth/apple`) in a
+  Safari sheet with a `nativeChallenge`, the server answers through the `com.dadleague.app://` URL scheme with a
+  one-time code, and the app redeems it at `POST /auth/native/redeem` with a verifier only it holds
+  (`web/src/native.ts`, `server/routes/auth.ts`).
+- **Not yet in the app:** push notifications (iOS web views can't do Web Push; needs APNs) and Sign in with Apple
+  until the `APPLE_*` variables are set. Apple requires Sign in with Apple in the App Store version because the app
+  offers Google sign-in.
+- **On a Mac (optional):** `npm install && npx cap sync ios && npx cap open ios`, then run it on a simulator.

@@ -110,12 +110,14 @@ test("the Commissioner's plan goes on the calendar with one tap", async ({ page 
 test("calendar heat map shows the day's meetups, and add to calendar offers working links", async ({ page }) => {
   await signIn(page, "Calendar Dad");
   const league = await createLeague(page);
-  const noon = new Date();
-  noon.setHours(12, 0, 0, 0);
+  // The top of the current hour: always today (so it's on this month's heat map) and never more than
+  // 6 hours past, after which the event page hides "Add to calendar". A fixed noon failed after 18:00.
+  const thisHour = new Date();
+  thisHour.setMinutes(0, 0, 0);
   const { event } = await api(page, "POST", `/api/leagues/${league.id}/events`, {
     title: "Coney dog lunch",
     category: "Food & Drink",
-    startsAt: noon.toISOString(),
+    startsAt: thisHour.toISOString(),
     location: "Lafayette Coney Island",
   });
 

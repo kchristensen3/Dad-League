@@ -261,3 +261,12 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   auth: text("auth").notNull(),
   createdAt: createdAt(),
 });
+
+/** iPhone app devices (APNs device tokens), the native counterpart of push_subscriptions. */
+export const nativePushTokens = pgTable("native_push_tokens", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  platform: text("platform").notNull().default("ios"),
+  createdAt: createdAt(),
+});

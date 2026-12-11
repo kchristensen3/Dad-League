@@ -52,8 +52,10 @@ export const api = {
   updateMe: (body: Partial<Pick<Me, "name" | "location" | "availability" | "interests" | "notificationPrefs">>) =>
     patch<{ user: Me }>("/api/me", body).then((r) => r.user),
   deleteMe: () => del("/api/me"),
-  pushConfig: () => get<{ enabled: boolean; publicKey: string | null }>("/api/me/push"),
+  pushConfig: () => get<{ enabled: boolean; publicKey: string | null; nativeEnabled: boolean }>("/api/me/push"),
   savePushSubscription: (sub: PushSubscriptionJSON) => post("/api/me/push", sub),
+  saveNativePushToken: (token: string) => post("/api/me/push/native", { token, platform: "ios" }),
+  deleteNativePushToken: (token: string) => del(`/api/me/push/native?token=${encodeURIComponent(token)}`),
   testPush: () => post<{ devices: number; delivered: number; expired: number }>("/api/me/push/test"),
 
   invite: (code: string) =>

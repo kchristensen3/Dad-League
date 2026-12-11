@@ -136,7 +136,12 @@ so every Railway deploy reaches the app without an App Store update. Rebuild the
   Safari sheet with a `nativeChallenge`, the server answers through the `com.kchristensen.dadleague://` URL scheme with a
   one-time code, and the app redeems it at `POST /auth/native/redeem` with a verifier only it holds
   (`web/src/native.ts`, `server/routes/auth.ts`).
-- **Not yet in the app:** push notifications (iOS web views can't do Web Push; needs APNs) and Sign in with Apple
-  until the `APPLE_*` variables are set. Apple requires Sign in with Apple in the App Store version because the app
+- **Push notifications:** iOS web views can't do Web Push, so the app uses APNs through `@capacitor/push-notifications`.
+  "Turn on for this device" in Profile asks permission and saves the device token (`POST /api/me/push/native`,
+  table `native_push_tokens`); the app refreshes it on every launch and drops it on sign-out. `notifyLeague` sends to
+  Web Push subscriptions and APNs tokens alike, with the same per-category settings (`server/lib/apns.ts`). Needs the
+  `APNS_*` variables (see `.env.example`), the Push Notifications capability on the App ID, and an app build that
+  includes the plugin. Tapping a notification opens the page in its `url`.
+- **Not yet in the app:** Sign in with Apple until the `APPLE_*` variables are set. Apple requires Sign in with Apple in the App Store version because the app
   offers Google sign-in.
 - **On a Mac (optional):** `npm install && npx cap sync ios && npx cap open ios`, then run it on a simulator.

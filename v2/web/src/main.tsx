@@ -68,7 +68,7 @@ const router = createBrowserRouter([
 ]);
 
 if (isNativeApp()) {
-  void setUpNativeApp();
+  void setUpNativeApp((path) => void router.navigate(path));
 } else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }

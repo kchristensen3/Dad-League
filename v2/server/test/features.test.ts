@@ -235,6 +235,40 @@ describe("test notification", () => {
   });
 });
 
+describe("iPhone push tokens", () => {
+  const token = (c: string) => c.repeat(64);
+  const tokensOf = async (userId: string) =>
+    (await db.select().from(schema.nativePushTokens).where(eq(schema.nativePushTokens.userId, userId))).map((t) => t.token);
+
+  it("saves this iPhone's token, moves it to whoever signs in next, and forgets it on request", async () => {
+    const a = await TestUser.create("Ann");
+    const b = await TestUser.create("Bob");
+    const [ma, mb] = [await a.me(), await b.me()];
+
+    expect((await a.json("GET", "/api/me/push")).data.nativeEnabled).toBe(false);
+    expect((await a.json("POST", "/api/me/push/native", { token: token("a1") })).status).toBe(200);
+    expect((await a.json("POST", "/api/me/push/native", { token: token("a1") })).status).toBe(200);
+    expect(await tokensOf(ma.id)).toEqual([token("a1")]);
+
+    // Same phone, someone else signs in: the token follows the new person.
+    await b.json("POST", "/api/me/push/native", { token: token("a1") });
+    expect(await tokensOf(ma.id)).toEqual([]);
+    expect(await tokensOf(mb.id)).toEqual([token("a1")]);
+
+    // Only the owner can remove a token.
+    await a.req("DELETE", `/api/me/push/native?token=${token("a1")}`);
+    expect(await tokensOf(mb.id)).toEqual([token("a1")]);
+    await b.req("DELETE", `/api/me/push/native?token=${token("a1")}`);
+    expect(await tokensOf(mb.id)).toEqual([]);
+  });
+
+  it("rejects anything that isn't a device token", async () => {
+    const a = await TestUser.create();
+    expect((await a.json("POST", "/api/me/push/native", { token: "../../evil" })).status).toBe(400);
+    expect((await a.json("POST", "/api/me/push/native", { token: token("ab"), platform: "android" })).status).toBe(400);
+  });
+});
+
 describe("editing standing meetups", () => {
   it("updates upcoming dates but keeps one-off changes", async () => {
     const a = await TestUser.create("Ann");

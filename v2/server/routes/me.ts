@@ -1,12 +1,12 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { type Me, pushSubscriptionSchema, updateProfileSchema } from "../../shared/schemas.js";
+import { type Me, nativePushTokenSchema, pushSubscriptionSchema, updateProfileSchema } from "../../shared/schemas.js";
 import { db, schema } from "../db/client.js";
 import { env } from "../env.js";
 import { type AppEnv, type SessionUser, destroySession, getSessionUser, requireUser } from "../lib/auth.js";
 import { iso, parseBody } from "../lib/http.js";
-import { sendTestToUser } from "../lib/push.js";
+import { anyPushEnabled, sendTestToUser } from "../lib/push.js";
 import { deletePhotoFiles } from "../lib/storage.js";
 
 export const toMe = (u: SessionUser): Me => ({
@@ -67,7 +67,9 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
-  .get("/push", (c) => c.json({ enabled: env.pushEnabled, publicKey: env.VAPID_PUBLIC_KEY ?? null }))
+  .get("/push", (c) =>
+    c.json({ enabled: env.pushEnabled, publicKey: env.VAPID_PUBLIC_KEY ?? null, nativeEnabled: env.apnsEnabled }),
+  )
 
   .post("/push", requireUser, async (c) => {
     const sub = await parseBody(c, pushSubscriptionSchema);
@@ -82,10 +84,30 @@ export const meRoutes = new Hono<AppEnv>()
   })
 
   .post("/push/test", requireUser, async (c) => {
-    if (!env.pushEnabled) throw new HTTPException(503, { message: "Push notifications aren't set up on this server yet" });
+    if (!anyPushEnabled()) throw new HTTPException(503, { message: "Push notifications aren't set up on this server yet" });
     const result = await sendTestToUser(c.var.user.id);
     if (result.devices === 0) throw new HTTPException(409, { message: "No devices are signed up for notifications yet" });
     return c.json(result);
+  })
+
+  // The iPhone app registers its APNs device token here (Web Push subscriptions use POST /push).
+  .post("/push/native", requireUser, async (c) => {
+    const { token, platform } = await parseBody(c, nativePushTokenSchema);
+    await db
+      .insert(schema.nativePushTokens)
+      .values({ userId: c.var.user.id, token, platform })
+      .onConflictDoUpdate({ target: schema.nativePushTokens.token, set: { userId: c.var.user.id, platform } });
+    return c.json({ ok: true });
+  })
+
+  .delete("/push/native", requireUser, async (c) => {
+    const token = c.req.query("token");
+    if (token) {
+      await db
+        .delete(schema.nativePushTokens)
+        .where(and(eq(schema.nativePushTokens.token, token), eq(schema.nativePushTokens.userId, c.var.user.id)));
+    }
+    return c.json({ ok: true });
   })
 
   .delete("/push", requireUser, async (c) => {

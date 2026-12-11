@@ -1,3 +1,5 @@
+import { api } from "./api";
+
 /**
  * The iPhone app is a thin native shell (Capacitor, see v2/ios) that loads this same site.
  * Capacitor injects `window.Capacitor` before our scripts run, so this check needs no import
@@ -17,7 +19,7 @@ const HANDLED_KEY = "dl_native_last_link";
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-const safePath = (p: string | null | undefined) => (p && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") ? p : "/");
+export const safePath = (p: string | null | undefined) => (p && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") ? p : "/");
 
 /** Opens a page in the in-app Safari sheet (sign-in, calendar files, other sites). */
 export async function openInBrowser(url: string) {
@@ -72,11 +74,97 @@ async function handleAppUrl(url: string) {
   window.location.assign(safePath(returnTo));
 }
 
-/** Call once at startup in the app: finishes sign-ins that come back through the URL scheme. */
-export async function setUpNativeApp() {
+/**
+ * Call once at startup in the app: finishes sign-ins that come back through the URL scheme, opens the
+ * right page when a notification is tapped, and keeps this iPhone's push token current on the server.
+ */
+export async function setUpNativeApp(navigate: (path: string) => void) {
+  void setUpNativePush(navigate);
   const { App } = await import("@capacitor/app");
   await App.addListener("appUrlOpen", ({ url }) => void handleAppUrl(url));
   // If iOS closed the app while the user was signing in, the link arrives as the launch URL.
   const launch = await App.getLaunchUrl();
   if (launch?.url) void handleAppUrl(launch.url);
+}
+
+// ---- Push notifications (APNs) ----
+
+const PUSH_TOKEN_KEY = "dl_native_push_token";
+
+type CapacitorPlugins = { isPluginAvailable?: (name: string) => boolean };
+/** False in app builds made before push was added: they don't have the native plugin. */
+export const nativePushAvailable = () =>
+  Boolean((window as unknown as { Capacitor?: CapacitorPlugins }).Capacitor?.isPluginAvailable?.("PushNotifications"));
+
+/** Asks iOS for this device's APNs token. Needs notification permission first. */
+async function registerForPush(): Promise<string> {
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  let onToken!: (token: string) => void;
+  let onError!: (err: Error) => void;
+  const token = new Promise<string>((resolve, reject) => {
+    onToken = resolve;
+    onError = reject;
+  });
+  const handles = await Promise.all([
+    PushNotifications.addListener("registration", ({ value }) => onToken(value)),
+    PushNotifications.addListener("registrationError", ({ error }) => onError(new Error(error))),
+  ]);
+  const timer = setTimeout(() => onError(new Error("Apple didn't send a device token. Try again in a minute.")), 20_000);
+  try {
+    await PushNotifications.register();
+    return await token;
+  } finally {
+    clearTimeout(timer);
+    await Promise.all(handles.map((h) => h.remove()));
+  }
+}
+
+async function saveToken(token: string) {
+  await api.saveNativePushToken(token);
+  localStorage.setItem(PUSH_TOKEN_KEY, token);
+}
+
+/** "Turn on for this device" in the app: asks permission, then registers this iPhone for pushes. */
+export async function enableNativePush(): Promise<{ ok: boolean; message: string }> {
+  if (!nativePushAvailable()) {
+    return { ok: false, message: "Update Dad League from TestFlight to get notifications in the iPhone app." };
+  }
+  const config = await api.pushConfig();
+  if (!config.nativeEnabled) return { ok: false, message: "Push notifications aren't set up on this server yet." };
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  let permission = await PushNotifications.checkPermissions();
+  if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
+    permission = await PushNotifications.requestPermissions();
+  }
+  if (permission.receive !== "granted") {
+    return {
+      ok: false,
+      message: "Notifications are off for Dad League. Turn them on in your iPhone's Settings → Notifications → Dad League, then try again.",
+    };
+  }
+  await saveToken(await registerForPush());
+  return { ok: true, message: "Notifications are on for this iPhone." };
+}
+
+async function setUpNativePush(navigate: (path: string) => void) {
+  if (!nativePushAvailable()) return;
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  // A tapped notification opens the page it's about (the server puts that path in `url`).
+  await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+    const url = (notification.data as { url?: unknown } | undefined)?.url;
+    navigate(typeof url === "string" ? safePath(url) : "/");
+  });
+  // iOS can hand out a new token (e.g. after a restore), so refresh it on every launch once permission is given.
+  // Signed-out launches fail to save, which is fine: the token is saved again after signing in.
+  const permission = await PushNotifications.checkPermissions();
+  if (permission.receive !== "granted") return;
+  await saveToken(await registerForPush()).catch(() => {});
+}
+
+/** On sign-out: stop this iPhone getting the signed-out person's notifications. */
+export async function forgetNativePushToken() {
+  const token = localStorage.getItem(PUSH_TOKEN_KEY);
+  if (!token) return;
+  localStorage.removeItem(PUSH_TOKEN_KEY);
+  await api.deleteNativePushToken(token).catch(() => {});
 }

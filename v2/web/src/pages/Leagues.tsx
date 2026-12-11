@@ -86,7 +86,7 @@ export default function Leagues() {
   const leagues = useQuery({ queryKey: ["leagues"], queryFn: api.leagues });
   const list = leagues.data ?? [];
   return (
-    <div className="mx-auto max-w-lg space-y-6 px-4 py-8">
+    <div className="mx-auto max-w-lg space-y-6 px-4 pb-8 pt-[calc(env(safe-area-inset-top)+2rem)]">
       <header className="flex items-center gap-3">
         <Logo />
         <div>

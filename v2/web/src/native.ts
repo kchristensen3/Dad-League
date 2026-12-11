@@ -9,6 +9,10 @@ export const isNativeApp = () =>
 
 const NATIVE_SCHEME = "com.kchristensen.dadleague:";
 const VERIFIER_KEY = "dl_native_verifier";
+// iOS keeps handing back the last link that opened the app (getLaunchUrl), even after the page reloads.
+// Each sign-in link holds a one-time code, so we note the last one we acted on and never act on it twice;
+// otherwise every reload would retry a used code, fail, reload again and flicker forever.
+const HANDLED_KEY = "dl_native_last_link";
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -42,6 +46,8 @@ async function handleAppUrl(url: string) {
     return;
   }
   if (parsed.protocol !== NATIVE_SCHEME) return;
+  if (localStorage.getItem(HANDLED_KEY) === url) return;
+  localStorage.setItem(HANDLED_KEY, url);
   const { Browser } = await import("@capacitor/browser");
   await Browser.close().catch(() => {});
 

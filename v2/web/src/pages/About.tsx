@@ -45,7 +45,7 @@ export default function About() {
 
   return (
     <div className="min-h-dvh bg-slate-100">
-      <div className="mx-auto max-w-2xl space-y-10 px-5 pb-16 pt-6">
+      <div className="mx-auto max-w-2xl space-y-10 px-5 pb-16 pt-[calc(env(safe-area-inset-top)+1.5rem)]">
         {!welcome && (
           <Link to={me ? "/" : "/login"} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800">
             <ArrowLeft size={16} /> Back

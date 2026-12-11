@@ -169,7 +169,7 @@ export default function Profile() {
   if (!me) return null;
   const back = lastLeague();
   return (
-    <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
+    <div className="mx-auto max-w-lg space-y-4 px-4 pb-6 pt-[calc(env(safe-area-inset-top)+1.5rem)]">
       <Link to={back ? `/l/${back}` : "/"} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800">
         <ArrowLeft size={16} /> Back
       </Link>

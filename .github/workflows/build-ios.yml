@@ -2,9 +2,13 @@ name: Build iOS (TestFlight)
 
 # Builds the Dad League iPhone app (v2/ios, a Capacitor shell around the live site) on a GitHub-hosted Mac,
 # so no local Mac or Xcode is needed.
-# - Any push that touches the iOS project runs an unsigned build, to prove it still compiles.
-# - On main, or when run by hand (Actions > Build iOS (TestFlight) > Run workflow), and once the secrets below
-#   exist, it signs the app and uploads it to TestFlight.
+# - A pull request that touches the iOS project runs an unsigned build, to prove it still compiles. Other
+#   pull requests and branch pushes don't use a Mac at all (most changes are web-only and reach the app
+#   through Railway).
+# - A push to main that touches the iOS project, or a run by hand (Actions > Build iOS (TestFlight) >
+#   Run workflow), signs the app and uploads it to TestFlight once the secrets below exist.
+# - GitHub sometimes can't find a free Mac and gives up after about 15 minutes ("The job was not acquired by
+#   Runner of type hosted"). That isn't a code problem: run it again from the Actions tab.
 # Web changes don't need a new build: the app loads the live site, so a Railway deploy reaches it directly.
 #
 # Secrets (repo Settings > Secrets and variables > Actions). Signing is automatic: Xcode makes the certificate
@@ -18,6 +22,14 @@ name: Build iOS (TestFlight)
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - "v2/ios/**"
+      - "v2/native/**"
+      - "v2/capacitor.config.json"
+      - "v2/package.json"
+      - ".github/workflows/build-ios.yml"
+  pull_request:
     paths:
       - "v2/ios/**"
       - "v2/native/**"
@@ -25,19 +37,23 @@ on:
       - "v2/package.json"
       - ".github/workflows/build-ios.yml"
 
+# A newer push to the same pull request replaces its older build. On main, uploads queue up instead of
+# cancelling each other, so a TestFlight upload is never cut off halfway (and never sends a "cancelled" email).
 concurrency:
   group: build-ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: macos-15
+    # A real build takes about 5 minutes; this stops a stuck one long before GitHub's 6-hour default.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: v2
     env:
       HAS_SIGNING: ${{ secrets.APPLE_TEAM_ID != '' && secrets.APPSTORE_API_KEY_ID != '' && secrets.APPSTORE_API_ISSUER_ID != '' && secrets.APPSTORE_API_KEY_P8 != '' }}
-      SHOULD_SHIP: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+      SHOULD_SHIP: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
 

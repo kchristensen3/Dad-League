@@ -8,6 +8,7 @@ import { createApp } from "./app.js";
 import { runMigrations } from "./db/migrate.js";
 import { pruneExpiredSessions } from "./lib/auth.js";
 import { startRealtime } from "./lib/realtime.js";
+import { pruneExpiredNativeSignIns } from "./routes/auth.js";
 import { startScheduler } from "./lib/scheduler.js";
 
 const app = createApp();
@@ -56,7 +57,10 @@ const server = serve({ fetch: app.fetch, port: env.PORT, hostname: "0.0.0.0" }, 
   console.log(`Dad League listening on :${info.port} (${env.NODE_ENV})`),
 );
 
-const pruner = setInterval(() => void pruneExpiredSessions().catch(() => {}), 6 * 3600_000);
+const pruner = setInterval(() => {
+  void pruneExpiredSessions().catch(() => {});
+  void pruneExpiredNativeSignIns().catch(() => {});
+}, 6 * 3600_000);
 
 // Railway sends SIGTERM on redeploy; finish in-flight requests, then close the pool.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Award, Camera, CheckCircle2, ChevronDown, Lightbulb, MessagesSquare, Repeat, ShieldCheck, Smartphone, Sparkles, Trophy } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { api } from "../api";
 import { Logo } from "../components/Brand";
 import { Button, ErrorNote, Input, Spinner } from "../components/ui";
 import { FOUNDER, FOUNDER_NOTE } from "../content/story";
 import { useMe } from "../hooks";
+import { isNativeApp, startNativeSignIn } from "../native";
 
 const ERRORS: Record<string, string> = {
   state: "Sign-in timed out. Please try again.",
@@ -18,10 +19,20 @@ const ERRORS: Record<string, string> = {
   apple_rejected: "Apple rejected this app's sign-in settings. The server's deploy log says which.",
 };
 
+/** In the iPhone app, sign-in runs in a Safari sheet (Google blocks app web views); see native.ts. */
+function nativeSignIn(provider: "google" | "apple", returnTo: string) {
+  return (e: MouseEvent) => {
+    if (!isNativeApp()) return;
+    e.preventDefault();
+    void startNativeSignIn(provider, returnTo);
+  };
+}
+
 export function GoogleButton({ returnTo }: { returnTo: string }) {
   return (
     <a
       href={`/auth/google?returnTo=${encodeURIComponent(returnTo)}`}
+      onClick={nativeSignIn("google", returnTo)}
       className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 transition active:scale-[0.98] hover:bg-slate-50"
     >
       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
@@ -39,6 +50,7 @@ export function AppleButton({ returnTo }: { returnTo: string }) {
   return (
     <a
       href={`/auth/apple?returnTo=${encodeURIComponent(returnTo)}`}
+      onClick={nativeSignIn("apple", returnTo)}
       className="flex w-full items-center justify-center gap-2 rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white shadow-sm ring-1 ring-white/20 transition active:scale-[0.98] hover:bg-slate-800"
     >
       <svg width="16" height="18" viewBox="0 0 814 1000" aria-hidden fill="currentColor">

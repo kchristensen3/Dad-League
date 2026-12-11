@@ -3,6 +3,7 @@ import { CalendarPlus } from "lucide-react";
 import { useState } from "react";
 import type { EventItem } from "../../../shared/schemas";
 import { api } from "../api";
+import { isNativeApp, openInBrowser } from "../native";
 import { Sheet } from "./ui";
 
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -51,7 +52,15 @@ export function AddToCalendar({ leagueId, event }: { leagueId: string; event: Ev
             aria-disabled={!icsUrl}
             target="_blank"
             rel="noreferrer"
-            onClick={(ev) => (icsUrl ? setOpen(false) : ev.preventDefault())}
+            onClick={(ev) => {
+              if (!icsUrl) return ev.preventDefault();
+              setOpen(false);
+              // The app's web view can't hand a calendar file to iOS; the Safari sheet can.
+              if (isNativeApp()) {
+                ev.preventDefault();
+                void openInBrowser(icsUrl);
+              }
+            }}
             className={`${option} ${icsUrl ? "" : "pointer-events-none opacity-60"}`}
           >
             <span className="text-xl">🍎</span>
@@ -60,7 +69,19 @@ export function AddToCalendar({ leagueId, event }: { leagueId: string; event: Ev
               <span className="block text-xs font-normal text-slate-500">Opens a calendar file your phone or computer can add</span>
             </span>
           </a>
-          <a href={googleCalendarUrl(event, detailsUrl)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={option}>
+          <a
+            href={googleCalendarUrl(event, detailsUrl)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(ev) => {
+              setOpen(false);
+              if (isNativeApp()) {
+                ev.preventDefault();
+                void openInBrowser(googleCalendarUrl(event, detailsUrl));
+              }
+            }}
+            className={option}
+          >
             <span className="text-xl">📆</span>
             <span className="flex-1">
               Google Calendar

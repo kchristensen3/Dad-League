@@ -6,6 +6,7 @@ import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } fr
 import { ApiError } from "./api";
 import { Spinner } from "./components/ui";
 import { useMe } from "./hooks";
+import { isNativeApp, setUpNativeApp } from "./native";
 import "./index.css";
 import About from "./pages/About";
 import Board from "./pages/Board";
@@ -66,7 +67,9 @@ const router = createBrowserRouter([
   { path: "*", element: <Navigate to="/" replace /> },
 ]);
 
-if ("serviceWorker" in navigator) {
+if (isNativeApp()) {
+  void setUpNativeApp();
+} else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 

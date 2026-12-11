@@ -15,6 +15,8 @@ Deployed on Railway as one service plus a Postgres database.
   - `test/` Vitest integration tests that hit the real app against a real Postgres.
 - `shared/schemas.ts` zod request schemas + response types used by both server and web. Change API shapes here first.
 - `web/` React 19 + Vite + Tailwind v4 + TanStack Query + React Router SPA. The founder note lives in `web/src/content/story.ts`.
+- `ios/`, `native/www/`, `capacitor.config.json`: the iPhone app, a Capacitor shell that loads the live site (see README → iPhone app).
+  Detect it in web code with `isNativeApp()` from `web/src/native.ts`; links that leave the app go through `openInBrowser`.
 - `e2e/` Playwright tests. `legal/` privacy and terms sources. `docs/` roadmap, monetization plan and the pro forma page.
 
 ## Commands

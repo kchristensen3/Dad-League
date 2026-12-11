@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { isNativeApp } from "./native";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -10,6 +11,9 @@ export const pushSupported = () => "serviceWorker" in navigator && "PushManager"
 
 /** Asks permission and registers this device for Web Push. */
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
+  if (isNativeApp()) {
+    return { ok: false, message: "Notifications aren't in the iPhone app yet. They're coming in a later beta." };
+  }
   if (!pushSupported()) {
     return {
       ok: false,

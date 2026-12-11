@@ -1,0 +1,13 @@
+{
+  "appId": "com.kchristensen.dadleague",
+  "appName": "Dad League",
+  "webDir": "native/www",
+  "server": {
+    "url": "https://dad-league-production.up.railway.app",
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#326273"
+  }
+}

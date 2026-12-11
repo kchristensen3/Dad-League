@@ -6,7 +6,7 @@ import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } fr
 import { ApiError } from "./api";
 import { Spinner } from "./components/ui";
 import { useMe } from "./hooks";
-import { isNativeApp, setUpNativeApp } from "./native";
+import { isNativeApp, lockNativeZoom, setUpNativeApp } from "./native";
 import "./index.css";
 import About from "./pages/About";
 import Board from "./pages/Board";
@@ -68,6 +68,7 @@ const router = createBrowserRouter([
 ]);
 
 if (isNativeApp()) {
+  lockNativeZoom();
   void setUpNativeApp((path) => void router.navigate(path));
 } else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});

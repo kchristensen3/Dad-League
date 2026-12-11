@@ -13,6 +13,22 @@ test.describe("public pages", () => {
     await expect(page.getByRole("link", { name: "Terms of Service" }).first()).toHaveAttribute("href", "/terms");
   });
 
+  test("the iPhone app turns off zoom, the website keeps it", async ({ page, browser }) => {
+    const viewport = () => page.locator('meta[name="viewport"]').getAttribute("content");
+    await page.goto("/login");
+    expect(await viewport()).not.toContain("user-scalable=no");
+
+    // Pretend to be the iPhone app: Capacitor puts this on window before the page's scripts run.
+    const app = await browser.newContext();
+    const appPage = await app.newPage();
+    await appPage.addInitScript(() => {
+      (window as any).Capacitor = { isNativePlatform: () => true, isPluginAvailable: () => false };
+    });
+    await appPage.goto("/login");
+    await expect(appPage.locator('meta[name="viewport"]')).toHaveAttribute("content", /maximum-scale=1, user-scalable=no/);
+    await app.close();
+  });
+
   test("FAQ answers open and close", async ({ page }) => {
     await page.goto("/login");
     const q = page.getByRole("button", { name: /is it free/i });

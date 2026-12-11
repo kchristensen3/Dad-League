@@ -21,6 +21,19 @@ const base64url = (bytes: Uint8Array) =>
 
 export const safePath = (p: string | null | undefined) => (p && p.startsWith("/") && !p.startsWith("//") && !p.startsWith("/\\") ? p : "/");
 
+/**
+ * Turns off pinch, double-tap and tap-to-type zoom in the app so it feels native, not like a web page.
+ * The app's web view honors these viewport limits (Safari ignores them, so browsers keep zoom for
+ * accessibility); `gesturestart` is iOS's pinch event and covers anything the limits miss.
+ * Only called in the app: the website keeps normal zoom.
+ */
+export function lockNativeZoom() {
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
+  document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+}
+
 /** Opens a page in the in-app Safari sheet (sign-in, calendar files, other sites). */
 export async function openInBrowser(url: string) {
   const { Browser } = await import("@capacitor/browser");

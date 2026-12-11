@@ -28,7 +28,7 @@ export default function Join() {
   if (isLoading || invite.isLoading) return <Spinner className="pt-32" />;
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-brand-50 to-slate-100 px-4">
+    <div className="pt-safe pb-safe flex min-h-dvh items-center justify-center bg-gradient-to-b from-brand-50 to-slate-100 px-4">
       <Card className="w-full max-w-sm space-y-5 p-6 text-center">
         <div className="flex justify-center"><Logo size={48} /></div>
         {invite.error ? (

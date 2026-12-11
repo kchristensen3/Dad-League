@@ -185,7 +185,7 @@ export default function Login() {
   if (me) return <Navigate to={returnTo.startsWith("/") ? returnTo : "/"} replace />;
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-slate-950 text-white">
+    <div className="pt-safe relative min-h-dvh overflow-hidden bg-slate-950 text-white">
       <motion.div
         aria-hidden
         className="pointer-events-none absolute -top-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-brand-500/40 blur-3xl"

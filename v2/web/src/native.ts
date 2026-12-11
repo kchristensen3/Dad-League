@@ -7,7 +7,7 @@ type CapacitorGlobal = { isNativePlatform?: () => boolean };
 export const isNativeApp = () =>
   Boolean((window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor?.isNativePlatform?.());
 
-const NATIVE_SCHEME = "com.dadleague.app:";
+const NATIVE_SCHEME = "com.kchristensen.dadleague:";
 const VERIFIER_KEY = "dl_native_verifier";
 
 const base64url = (bytes: Uint8Array) =>

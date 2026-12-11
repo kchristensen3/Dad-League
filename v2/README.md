@@ -133,7 +133,7 @@ so every Railway deploy reaches the app without an App Store update. Rebuild the
   unsigned build. On `main`, or when started from the Actions tab, it signs and uploads to TestFlight once the four
   secrets listed at the top of that file are set. No Mac is needed.
 - **Sign-in:** Google blocks sign-in inside app web views, so the app runs `/auth/google` (and `/auth/apple`) in a
-  Safari sheet with a `nativeChallenge`, the server answers through the `com.dadleague.app://` URL scheme with a
+  Safari sheet with a `nativeChallenge`, the server answers through the `com.kchristensen.dadleague://` URL scheme with a
   one-time code, and the app redeems it at `POST /auth/native/redeem` with a verifier only it holds
   (`web/src/native.ts`, `server/routes/auth.ts`).
 - **Not yet in the app:** push notifications (iOS web views can't do Web Push; needs APNs) and Sign in with Apple

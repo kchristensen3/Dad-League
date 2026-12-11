@@ -131,7 +131,7 @@ const cookieOpts = { httpOnly: true, secure: env.isProd, sameSite: "Lax" as cons
  */
 
 /** The URL scheme the iPhone app registers (v2/ios/App/App/Info.plist, CFBundleURLTypes). */
-export const NATIVE_SCHEME = "com.dadleague.app";
+export const NATIVE_SCHEME = "com.kchristensen.dadleague";
 const NATIVE_COOKIE = "dl_native";
 const NATIVE_CODE_TTL_MS = 3 * 60_000;
 const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/; // base64url SHA-256, no padding

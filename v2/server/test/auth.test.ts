@@ -169,7 +169,7 @@ describe("signing in from the iPhone app", () => {
       headers: { cookie: `dl_oauth_state=s1; dl_oauth_verifier=v1; dl_return_to=/leagues; dl_native=${nativeChallengeFor(v)}` },
     });
     const location = new URL(res.headers.get("location")!);
-    expect(location.protocol).toBe("com.dadleague.app:");
+    expect(location.protocol).toBe("com.kchristensen.dadleague:");
     expect(res.headers.getSetCookie().join("\n")).not.toMatch(/dl_session=[^;]/);
 
     const ok = await redeem({ code: location.searchParams.get("code"), verifier: v });
@@ -216,7 +216,7 @@ describe("signing in from the iPhone app", () => {
       },
       body: new URLSearchParams({ error: "user_cancelled_authorize", state: "x" }).toString(),
     });
-    expect(res.headers.get("location")).toBe("com.dadleague.app://signed-in?next=%2Flogin");
+    expect(res.headers.get("location")).toBe("com.kchristensen.dadleague://signed-in?next=%2Flogin");
   });
 
   it("still signs browsers in normally", async () => {

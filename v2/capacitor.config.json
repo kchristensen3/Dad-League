@@ -1,5 +1,5 @@
 {
-  "appId": "com.dadleague.app",
+  "appId": "com.kchristensen.dadleague",
   "appName": "Dad League",
   "webDir": "native/www",
   "server": {

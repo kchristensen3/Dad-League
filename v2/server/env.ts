@@ -33,6 +33,16 @@ const schema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default("mailto:admin@example.com"),
+  /**
+   * iPhone app push (APNs): an Apple Push Notifications key (.p8) from developer.apple.com > Keys.
+   * APNS_TEAM_ID falls back to APPLE_TEAM_ID. TestFlight and App Store builds use Apple's production
+   * servers; set APNS_SANDBOX=true only for builds run straight from Xcode.
+   */
+  APNS_KEY_ID: z.string().optional(),
+  APNS_TEAM_ID: z.string().optional(),
+  APNS_PRIVATE_KEY: z.string().optional(),
+  APNS_BUNDLE_ID: z.string().default("com.kchristensen.dadleague"),
+  APNS_SANDBOX: z.stringbool().default(false),
 });
 
 // Values are trimmed (pasted secrets often pick up a trailing space or newline), and blank
@@ -79,7 +89,10 @@ export const env = {
   appleEnabled: Boolean(parsed.APPLE_CLIENT_ID && parsed.APPLE_TEAM_ID && parsed.APPLE_KEY_ID && parsed.APPLE_PRIVATE_KEY),
   aiEnabled: Boolean(parsed.ANTHROPIC_API_KEY),
   mapsEnabled: Boolean(parsed.GOOGLE_MAPS_API_KEY),
+  /** Web Push (browsers and the installed PWA). */
   pushEnabled: Boolean(parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY),
+  /** APNs (the iPhone app). */
+  apnsEnabled: Boolean(parsed.APNS_KEY_ID && (parsed.APNS_TEAM_ID ?? parsed.APPLE_TEAM_ID) && parsed.APNS_PRIVATE_KEY),
   s3Enabled: Boolean(parsed.S3_BUCKET && parsed.S3_ACCESS_KEY_ID && parsed.S3_SECRET_ACCESS_KEY),
   /** In production, photos need a bucket: the container's disk is wiped on every deploy. */
   photosEnabled:

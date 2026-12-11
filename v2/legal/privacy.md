@@ -1,5 +1,5 @@
 # Privacy Policy
-_Last updated November 24, 2026 · Effective November 24, 2026_
+_Last updated December 11, 2026 · Effective December 11, 2026_
 Dad League ("we," "us") is a small app that helps groups of dads plan meetups, share ideas and keep in touch. This policy explains what we collect, why, who helps us process it, and the choices you have. It covers the Dad League website and app at dad-league-production.up.railway.app and any mobile version of it (together, "Dad League").
 :::
 **The short version:** we collect what's needed to run your league and nothing more. Your league members see what you post in that league. We don't sell your data, show ads, or use advertising trackers. You can delete your account and what you've posted from your Profile at any time.
@@ -11,7 +11,7 @@ Dad League ("we," "us") is a small app that helps groups of dads plan meetups, s
 - **What you create in a league:** events and RSVPs, standing meetups, ideas and votes, board posts, likes and comments, chat messages, photos, and the places you pick for events.
 ### Collected as you use Dad League
 - **Photos.** When you upload a photo, we resize it and remove the hidden information phones attach to pictures, including the location where it was taken.
-- **Notification registration.** If you turn on notifications, your browser gives us a delivery address for your device. We store it to send you notifications and delete it if it stops working or you delete your account.
+- **Notification registration.** If you turn on notifications, your browser (or, in the iPhone app, Apple) gives us a delivery address for your device. We store it to send you notifications and delete it if it stops working or you delete your account.
 - **Technical records.** Our servers record basic request information (such as the page requested, the time and whether it succeeded) to keep the service running and secure. Our hosting provider may also record IP addresses in its network logs.
 - **Cookies and similar storage.** We use one essential cookie to keep you signed in (it lasts up to 30 days and renews while you use the app) and short-lived cookies during sign-in. Your browser also remembers which league you last opened and whether you've seen the welcome page. We don't use advertising or analytics cookies.
 ## 2. How we use it
@@ -35,7 +35,7 @@ We share information only with providers that help us run Dad League, and only w
 - **Railway** hosts our servers, database and photo storage in the United States.
 - **Google** provides Sign in with Google. If place search is on, the text you type into a location field and the place you pick are sent from our server to Google Maps Platform to find places and draw map previews. Google receives these requests from our server, not your device.
 - **Apple** provides Sign in with Apple.
-- **Push notification services** run by your browser or device maker (Apple, Google or Mozilla) deliver notifications. The contents are encrypted so these services can't read them.
+- **Push notification services** run by your browser or device maker (Apple, Google or Mozilla) deliver notifications. Browser notifications are encrypted so these services can't read them. In the iPhone app, notifications go through Apple's push service, which carries each notification's title and text to your iPhone.
 - **Links you post.** When you post a link, our server visits that page to show its title and image as a preview.
 - **Payments.** Dad League is free today. If we add paid features or donations, payments will be handled by a payment processor (such as Stripe or Apple) and we will not store your full card number. We'll update this policy before that happens.
 We may also disclose information if the law requires it, to protect someone's safety, or as part of a merger or sale of Dad League (in which case this policy will continue to apply to your information).

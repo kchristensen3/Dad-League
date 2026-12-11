@@ -175,6 +175,12 @@ export const pushSubscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
 });
 
+/** The iPhone app's APNs device token (hex). */
+export const nativePushTokenSchema = z.object({
+  token: z.string().regex(/^[0-9a-fA-F]{32,200}$/, "Not a device token"),
+  platform: z.literal("ios").default("ios"),
+});
+
 export const ideaSuggestionSchema = z.object({
   suggestions: z.array(
     z.object({

@@ -6,6 +6,7 @@ import type { Me, NotificationPrefs } from "../../../shared/schemas";
 import { api } from "../api";
 import { Avatar, Button, Card, ErrorNote, Field, Input, Pill } from "../components/ui";
 import { lastLeague, useDocumentTitle, useMe } from "../hooks";
+import { forgetNativePushToken } from "../native";
 import { enablePush, sendTestNotification } from "../push";
 
 const PREF_LABELS: Record<keyof NotificationPrefs, string> = {
@@ -153,7 +154,10 @@ export default function Profile() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const signOut = useMutation({
-    mutationFn: api.logout,
+    mutationFn: async () => {
+      await forgetNativePushToken();
+      await api.logout();
+    },
     onSuccess: () => {
       qc.clear();
       navigate("/login", { replace: true });

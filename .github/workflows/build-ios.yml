@@ -78,22 +78,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
 
-      - name: Archive (signed)
+      # The archive is built unsigned on purpose. Automatic signing would sign it for development first, and Apple
+      # only makes a development profile for a team that has an iPhone registered. The export step below signs it
+      # for the App Store instead (with a cloud-managed distribution certificate), which needs no registered device.
+      - name: Archive
         if: env.HAS_SIGNING == 'true' && env.SHOULD_SHIP == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
         run: |
           set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -40
 
       - name: Upload to TestFlight
